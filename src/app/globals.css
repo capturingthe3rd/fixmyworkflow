@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #0a0a0a;
+  --color-accent: #ff5722;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html, body {
+  background: var(--color-ink);
+}
+
+/* Orch pulse — used when Orch is speaking */
+@keyframes fmw-pulse {
+  0%, 100% { opacity: 0.55; transform: scaleX(1); }
+  50%      { opacity: 1;    transform: scaleX(1.4); }
+}
+
+/* Subway line pulse — travels down an active line */
+@keyframes fmw-line-pulse {
+  from { stroke-dashoffset: 0; }
+  to   { stroke-dashoffset: -240; }
+}
