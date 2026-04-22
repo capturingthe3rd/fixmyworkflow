@@ -39,8 +39,16 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# Claude Code / tooling local state
-.claude/
+# Claude Code — gitignore everything in .claude/ by default, then un-ignore the
+# shared subpaths we want tracked (commands, agents, settings). Keeps session
+# state (transcripts, worktrees, .DS_Store, settings.local.json) personal.
+.claude/*
+!.claude/commands/
+!.claude/agents/
+!.claude/settings.json
+.claude/settings.local.json
+
+# Other tooling — personal only
 .claire/
 .superpowers/
 
