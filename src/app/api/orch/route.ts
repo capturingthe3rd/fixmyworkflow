@@ -1,100 +1,98 @@
-/**
- * POST /api/orch
- *
- * Creates or resumes an Orch session and streams Managed Agents events back
- * to the client as Server-Sent Events.
- *
- * Request body: { sessionId?: string, message: string }
- *   - First call: omit sessionId. Response includes session.id in the first event.
- *   - Subsequent calls: pass the sessionId you got back.
- *
- * Response: SSE stream. Each event is either { type: "agent.text", text } or
- * { type: "session.idle" } or { type: "session.id", id }.
- *
- * This is Day 1 scaffolding — the specialist-delegation logic (Orch calling Ops,
- * Finance, etc.) lands Day 2.
- */
+import { NextRequest, NextResponse } from "next/server";
 import { anthropic } from "@/lib/anthropic";
-import { loadAgentRegistry } from "@/lib/agents";
+import { ORCH_INTERVIEW_PROMPT } from "@/lib/orch-persona";
+import { MODEL, type Message, type OrchResponse } from "@/lib/types";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
-export async function POST(req: Request) {
-  const registry = loadAgentRegistry();
-  const body = (await req.json()) as { sessionId?: string; message: string };
+interface RequestBody {
+  messages: Message[];
+}
 
-  if (!body.message || typeof body.message !== "string") {
-    return new Response(JSON.stringify({ error: "message is required" }), {
-      status: 400,
-      headers: { "content-type": "application/json" },
-    });
+function safeParseOrchResponse(text: string): OrchResponse | null {
+  const cleaned = text
+    .trim()
+    .replace(/^```(?:json)?\s*/, "")
+    .replace(/\s*```$/, "");
+  try {
+    const obj = JSON.parse(cleaned);
+    if (
+      typeof obj.reply === "string" &&
+      typeof obj.topicsCovered === "number" &&
+      typeof obj.ready === "boolean"
+    ) {
+      return obj as OrchResponse;
+    }
+    return null;
+  } catch {
+    return null;
   }
+}
 
-  // 1. Create or reuse session
-  let sessionId = body.sessionId;
-  if (!sessionId) {
-    const session = await anthropic.beta.sessions.create({
-      agent: { type: "agent", id: registry.orch.id, version: registry.orch.version },
-      environment_id: registry.environment_id,
-      title: "Orch consultation",
+export async function POST(req: NextRequest) {
+  try {
+    const body = (await req.json()) as RequestBody;
+    if (!body.messages || !Array.isArray(body.messages)) {
+      return NextResponse.json({ error: "messages required" }, { status: 400 });
+    }
+
+    const result = await anthropic.messages.create({
+      model: MODEL,
+      max_tokens: 600,
+      system: [
+        {
+          type: "text",
+          text: ORCH_INTERVIEW_PROMPT,
+          cache_control: { type: "ephemeral" },
+        },
+      ],
+      messages: body.messages.map((m) => ({ role: m.role, content: m.content })),
     });
-    sessionId = session.id;
-  }
 
-  // 2. Stream-first: open stream, THEN send the message, so we don't miss early events
-  const encoder = new TextEncoder();
-  const stream = new ReadableStream({
-    async start(controller) {
-      const write = (event: Record<string, unknown>) => {
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
-      };
+    const textBlock = result.content.find((b) => b.type === "text");
+    if (!textBlock || textBlock.type !== "text") {
+      return NextResponse.json({ error: "no text in response" }, { status: 502 });
+    }
 
-      // Tell the client the session ID (so it can pass it back on next turn)
-      write({ type: "session.id", id: sessionId });
+    let parsed = safeParseOrchResponse(textBlock.text);
 
-      try {
-        const [, ] = await Promise.all([
-          (async () => {
-            // Correct path: client.beta.sessions.events.stream(sessionId)
-            const s = await anthropic.beta.sessions.events.stream(sessionId!);
-            for await (const ev of s) {
-              if (ev.type === "agent.message") {
-                for (const block of ev.content) {
-                  if (block.type === "text") {
-                    write({ type: "agent.text", text: block.text });
-                  }
-                }
-              } else if (ev.type === "session.status_idle") {
-                write({ type: "session.idle" });
-                break;
-              } else if (ev.type === "session.status_terminated") {
-                write({ type: "session.terminated" });
-                break;
-              }
-            }
-          })(),
-          anthropic.beta.sessions.events.send(sessionId!, {
-            events: [
-              {
-                type: "user.message",
-                content: [{ type: "text", text: body.message }],
-              },
-            ],
-          }),
-        ]);
-      } catch (err) {
-        write({ type: "error", message: err instanceof Error ? err.message : "unknown error" });
-      } finally {
-        controller.close();
+    if (!parsed) {
+      const retry = await anthropic.messages.create({
+        model: MODEL,
+        max_tokens: 600,
+        system: [
+          {
+            type: "text",
+            text:
+              ORCH_INTERVIEW_PROMPT +
+              "\n\nIMPORTANT: your previous reply was not valid JSON. Reply with VALID JSON ONLY this time.",
+            cache_control: { type: "ephemeral" },
+          },
+        ],
+        messages: body.messages.map((m) => ({ role: m.role, content: m.content })),
+      });
+      const retryText = retry.content.find((b) => b.type === "text");
+      if (retryText && retryText.type === "text") {
+        parsed = safeParseOrchResponse(retryText.text);
       }
-    },
-  });
+    }
 
-  return new Response(stream, {
-    headers: {
-      "content-type": "text/event-stream",
-      "cache-control": "no-cache, no-transform",
-      connection: "keep-alive",
-    },
-  });
+    if (!parsed) {
+      const userTurns = body.messages.filter((m) => m.role === "user").length;
+      parsed = {
+        reply: textBlock.text.slice(0, 600),
+        topicsCovered: Math.min(5, userTurns),
+        ready: userTurns >= 5,
+      };
+    }
+
+    return NextResponse.json(parsed);
+  } catch (err) {
+    console.error("orch route error:", err);
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "unknown error" },
+      { status: 500 },
+    );
+  }
 }
