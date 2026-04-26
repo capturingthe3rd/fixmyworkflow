@@ -1,52 +1,55 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-/**
- * Shape of .agents.json — written by scripts/setup-agents.ts after first-time setup.
- * One persistent environment + one persistent agent per role. Sessions are ephemeral
- * and created per user conversation.
- */
+export type AgentRef = { id: string; version: number };
+
 export type AgentRegistry = {
   environment_id: string;
-  orch: { id: string; version: number };
   specialists: {
-    ops: { id: string; version: number };
-    // finance, marketing, cx, tech, research — added in Day 2
+    ops: AgentRef;
+    finance: AgentRef;
+    marketing: AgentRef;
+    cx: AgentRef;
+    tech: AgentRef;
   };
   created_at: string;
+  updated_at?: string;
   model: string;
 };
 
 let cached: AgentRegistry | null = null;
 
-/**
- * Load agent IDs. Prefers environment variables (useful for Vercel) and falls back
- * to .agents.json for local dev. Throws a helpful error if nothing is found.
- */
+const SPECIALIST_KEYS = ["ops", "finance", "marketing", "cx", "tech"] as const;
+type SpecialistKey = (typeof SPECIALIST_KEYS)[number];
+
+function envRegistry(): AgentRegistry | null {
+  const envId = process.env.ENVIRONMENT_ID;
+  if (!envId) return null;
+  const specialists = {} as AgentRegistry["specialists"];
+  for (const key of SPECIALIST_KEYS) {
+    const upper = key.toUpperCase();
+    const id = process.env[`${upper}_AGENT_ID`];
+    const version = process.env[`${upper}_AGENT_VERSION`];
+    if (!id || !version) return null;
+    specialists[key as SpecialistKey] = { id, version: Number(version) };
+  }
+  return {
+    environment_id: envId,
+    specialists,
+    created_at: "env",
+    model: "claude-opus-4-7",
+  };
+}
+
 export function loadAgentRegistry(): AgentRegistry {
   if (cached) return cached;
 
-  // Env-var path (Vercel / prod)
-  const envId = process.env.ENVIRONMENT_ID;
-  const orchId = process.env.ORCH_AGENT_ID;
-  const orchVersion = process.env.ORCH_AGENT_VERSION;
-  const opsId = process.env.OPS_AGENT_ID;
-  const opsVersion = process.env.OPS_AGENT_VERSION;
-
-  if (envId && orchId && orchVersion && opsId && opsVersion) {
-    cached = {
-      environment_id: envId,
-      orch: { id: orchId, version: Number(orchVersion) },
-      specialists: {
-        ops: { id: opsId, version: Number(opsVersion) },
-      },
-      created_at: "env",
-      model: "claude-opus-4-7",
-    };
+  const fromEnv = envRegistry();
+  if (fromEnv) {
+    cached = fromEnv;
     return cached;
   }
 
-  // File path (local dev)
   try {
     const p = join(process.cwd(), ".agents.json");
     const raw = readFileSync(p, "utf-8");
@@ -54,8 +57,7 @@ export function loadAgentRegistry(): AgentRegistry {
     return cached;
   } catch {
     throw new Error(
-      "No agent registry found. Run `npm run setup:agents` to provision agents, " +
-        "or set ENVIRONMENT_ID / ORCH_AGENT_ID / ORCH_AGENT_VERSION / OPS_AGENT_ID / OPS_AGENT_VERSION env vars."
+      "No agent registry found. Run `npm run setup:agents` to provision agents, or set ENVIRONMENT_ID + (OPS|FINANCE|MARKETING|CX|TECH)_AGENT_ID/VERSION env vars.",
     );
   }
 }

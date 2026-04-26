@@ -54,3 +54,7 @@ next-env.d.ts
 
 # Managed Agents — persisted IDs (created by scripts/setup-agents.ts, gitignored for safety)
 .agents.json
+# vibe-design (dev-only)
+.vibe/tasks/
+.vibe/screenshots/
+.vibe/tasks/.current-prompt.txt
