@@ -15,6 +15,8 @@ function safeParseOrchResponse(text: string): OrchResponse | null {
     .trim()
     .replace(/^```(?:json)?\s*/, "")
     .replace(/\s*```$/, "");
+
+  // First try: parse the whole cleaned text as JSON
   try {
     const obj = JSON.parse(cleaned);
     if (
@@ -24,10 +26,29 @@ function safeParseOrchResponse(text: string): OrchResponse | null {
     ) {
       return obj as OrchResponse;
     }
-    return null;
   } catch {
-    return null;
+    // fall through
   }
+
+  // Second try: model sometimes leaks prose before the JSON envelope.
+  // Find the LAST {...} block in the text and parse that.
+  const matches = [...cleaned.matchAll(/\{[\s\S]*?\}/g)];
+  for (let i = matches.length - 1; i >= 0; i--) {
+    try {
+      const obj = JSON.parse(matches[i][0]);
+      if (
+        typeof obj.reply === "string" &&
+        typeof obj.topicsCovered === "number" &&
+        typeof obj.ready === "boolean"
+      ) {
+        return obj as OrchResponse;
+      }
+    } catch {
+      // try next match
+    }
+  }
+
+  return null;
 }
 
 export async function POST(req: NextRequest) {
