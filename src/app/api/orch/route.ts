@@ -83,8 +83,20 @@ export async function POST(req: NextRequest) {
       parsed = {
         reply: textBlock.text.slice(0, 600),
         topicsCovered: Math.min(5, userTurns),
-        ready: userTurns >= 5,
+        ready: userTurns >= 12,
       };
+    }
+
+    // Server-side pacing guard: never accept ready=true before the user has
+    // actually had a real conversation. Model eagerness can fire ready early.
+    const userTurns = body.messages.filter((m) => m.role === "user").length;
+    const MIN_USER_TURNS = 8;
+    const MAX_USER_TURNS = 15;
+    if (parsed.ready && userTurns < MIN_USER_TURNS) {
+      parsed.ready = false;
+    }
+    if (userTurns >= MAX_USER_TURNS) {
+      parsed.ready = true;
     }
 
     return NextResponse.json(parsed);
