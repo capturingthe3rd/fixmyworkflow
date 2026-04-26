@@ -40,12 +40,30 @@ export default function Home() {
 }
 
 function Intro({ onStart }: { onStart: () => void }) {
-  const [shown, setShown] = useState(false);
+  const [orbShown, setOrbShown] = useState(false);
+  const [taglineShown, setTaglineShown] = useState(false);
+  const [buttonShown, setButtonShown] = useState(false);
+  const [eyesOpen, setEyesOpen] = useState(false);
 
   useEffect(() => {
-    const t = setTimeout(() => setShown(true), 600);
-    return () => clearTimeout(t);
+    // Cold-open beat sequence:
+    // 0:    fade in orb (closed eyes)
+    // 0.6s: open eyes (blink in)
+    // 1.4s: tagline fades in
+    // 2.4s: button fades in
+    const t1 = setTimeout(() => setOrbShown(true), 100);
+    const t2 = setTimeout(() => setEyesOpen(true), 700);
+    const t3 = setTimeout(() => setTaglineShown(true), 1500);
+    const t4 = setTimeout(() => setButtonShown(true), 2500);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      clearTimeout(t3);
+      clearTimeout(t4);
+    };
   }, []);
+
+  const eyeRy = eyesOpen ? 4 : 0.6;
 
   return (
     <div
@@ -60,35 +78,52 @@ function Intro({ onStart }: { onStart: () => void }) {
       }}
     >
       <svg
-        width="120"
-        height="120"
+        width="200"
+        height="200"
         viewBox="0 0 100 100"
         style={{
-          animation: "orch-pulse-intro 3s ease-in-out infinite",
+          opacity: orbShown ? 1 : 0,
+          transition: "opacity 1.2s ease-out",
+          animation: orbShown ? "orch-pulse-intro 3.4s ease-in-out infinite" : "none",
         }}
       >
         <defs>
           <radialGradient id="intro-gradient" cx="50%" cy="42%" r="60%">
             <stop offset="0%" stopColor="#ff5722" stopOpacity="1" />
-            <stop offset="60%" stopColor="#ff5722" stopOpacity="0.85" />
+            <stop offset="60%" stopColor="#ff5722" stopOpacity="0.88" />
             <stop offset="100%" stopColor="#ff5722" stopOpacity="0.45" />
           </radialGradient>
         </defs>
         <circle cx="50" cy="50" r="42" fill="url(#intro-gradient)" />
-        <ellipse cx="38" cy="50" rx="4" ry="3.5" fill="#0a0a0a" />
-        <ellipse cx="62" cy="50" rx="4" ry="3.5" fill="#0a0a0a" />
+        <ellipse
+          cx="38"
+          cy="50"
+          rx="4"
+          ry={eyeRy}
+          fill="#0a0a0a"
+          style={{ transition: "ry 220ms ease" }}
+        />
+        <ellipse
+          cx="62"
+          cy="50"
+          rx="4"
+          ry={eyeRy}
+          fill="#0a0a0a"
+          style={{ transition: "ry 220ms ease" }}
+        />
       </svg>
 
       <h1
         style={{
-          marginTop: 36,
-          fontSize: 22,
+          marginTop: 56,
+          fontSize: 26,
           fontWeight: 500,
-          maxWidth: 520,
-          lineHeight: 1.45,
+          maxWidth: 560,
+          lineHeight: 1.4,
           color: "rgba(255,255,255,0.95)",
-          opacity: shown ? 1 : 0,
-          transition: "opacity 800ms ease",
+          opacity: taglineShown ? 1 : 0,
+          transform: taglineShown ? "translateY(0)" : "translateY(8px)",
+          transition: "opacity 1s ease, transform 1s ease",
         }}
       >
         Don&apos;t know where to start with AI? Figure it out with Orch.
@@ -97,15 +132,23 @@ function Intro({ onStart }: { onStart: () => void }) {
       <button
         onClick={onStart}
         style={{
-          marginTop: 40,
-          padding: "12px 24px",
+          marginTop: 44,
+          padding: "14px 28px",
+          fontSize: 14,
           color: "#ff5722",
           border: "1px solid rgba(255, 87, 34, 0.4)",
           borderRadius: 999,
           cursor: "pointer",
-          letterSpacing: "0.05em",
-          opacity: shown ? 1 : 0,
-          transition: "opacity 800ms ease 400ms",
+          letterSpacing: "0.06em",
+          opacity: buttonShown ? 1 : 0,
+          transform: buttonShown ? "translateY(0)" : "translateY(8px)",
+          transition: "opacity 1s ease, transform 1s ease, border-color 200ms ease, color 200ms ease",
+        }}
+        onMouseEnter={(e) => {
+          e.currentTarget.style.borderColor = "#ff5722";
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.borderColor = "rgba(255, 87, 34, 0.4)";
         }}
       >
         start the conversation →
@@ -116,11 +159,11 @@ function Intro({ onStart }: { onStart: () => void }) {
           0%,
           100% {
             transform: scale(1);
-            filter: drop-shadow(0 0 12px #ff572255);
+            filter: drop-shadow(0 0 16px #ff572255);
           }
           50% {
-            transform: scale(1.04);
-            filter: drop-shadow(0 0 28px #ff5722aa);
+            transform: scale(1.035);
+            filter: drop-shadow(0 0 36px #ff5722bb);
           }
         }
       `}</style>

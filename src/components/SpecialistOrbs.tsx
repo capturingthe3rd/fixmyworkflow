@@ -10,7 +10,7 @@ const SPECIALISTS = [
 
 export function SpecialistOrbs({ active }: { active: boolean }) {
   if (!active) return null;
-  const radius = 130;
+  const radius = 150;
   return (
     <div
       style={{
@@ -33,28 +33,41 @@ export function SpecialistOrbs({ active }: { active: boolean }) {
               left: "50%",
               transform: `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))`,
               opacity: 0,
-              animation: `specialist-fade-in 400ms ease-out ${i * 120}ms forwards`,
+              animation: `specialist-fade-in 600ms ease-out ${i * 180}ms forwards`,
               textAlign: "center",
             }}
           >
             <svg
-              width="28"
-              height="28"
+              width="36"
+              height="36"
               viewBox="0 0 100 100"
               style={{
                 display: "block",
                 margin: "0 auto",
-                animation: `specialist-pulse 1.4s ease-in-out ${i * 120 + 400}ms infinite`,
+                animation: `specialist-pulse 1.5s ease-in-out ${i * 180 + 600}ms infinite`,
               }}
             >
-              <circle cx="50" cy="50" r="42" fill="#ff5722" opacity="0.85" />
+              <defs>
+                <radialGradient id={`spec-grad-${s.label}`} cx="50%" cy="42%" r="60%">
+                  <stop offset="0%" stopColor="#ff5722" stopOpacity="1" />
+                  <stop offset="60%" stopColor="#ff5722" stopOpacity="0.88" />
+                  <stop offset="100%" stopColor="#ff5722" stopOpacity="0.4" />
+                </radialGradient>
+              </defs>
+              <circle
+                cx="50"
+                cy="50"
+                r="42"
+                fill={`url(#spec-grad-${s.label})`}
+              />
             </svg>
             <div
               style={{
-                marginTop: 6,
+                marginTop: 8,
                 fontSize: 10,
-                color: "rgba(255,255,255,0.45)",
-                letterSpacing: "0.1em",
+                color: "rgba(255,255,255,0.65)",
+                letterSpacing: "0.18em",
+                textShadow: "0 0 8px rgba(255,87,34,0.3)",
               }}
             >
               {s.label}
@@ -75,10 +88,12 @@ export function SpecialistOrbs({ active }: { active: boolean }) {
         @keyframes specialist-pulse {
           0%,
           100% {
-            filter: drop-shadow(0 0 6px #ff572266);
+            filter: drop-shadow(0 0 8px #ff572277);
+            transform: scale(1);
           }
           50% {
-            filter: drop-shadow(0 0 14px #ff5722cc);
+            filter: drop-shadow(0 0 22px #ff5722dd);
+            transform: scale(1.08);
           }
         }
       `}</style>

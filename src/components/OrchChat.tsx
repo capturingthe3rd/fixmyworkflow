@@ -18,8 +18,36 @@ export function OrchChat({ onReportReady }: OrchChatProps) {
   const [mood, setMood] = useState<OrbMood>("idle");
   const [transitioning, setTransitioning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [typingIndex, setTypingIndex] = useState(0);
+  const [typedChars, setTypedChars] = useState(ORCH_FIRST_MESSAGE.length);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  // Typewriter effect: animate the latest assistant message char by char.
+  useEffect(() => {
+    const last = messages[messages.length - 1];
+    if (!last || last.role !== "assistant") return;
+    if (messages.length === 1) return; // first message renders instantly
+    setTypingIndex(messages.length - 1);
+    setTypedChars(0);
+    setMood("speaking");
+    let i = 0;
+    let cancelled = false;
+    const tick = () => {
+      if (cancelled) return;
+      if (i >= last.content.length) {
+        setMood("idle");
+        return;
+      }
+      i += 1;
+      setTypedChars(i);
+      setTimeout(tick, 22);
+    };
+    setTimeout(tick, 80);
+    return () => {
+      cancelled = true;
+    };
+  }, [messages]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({
@@ -62,11 +90,7 @@ export function OrchChat({ onReportReady }: OrchChatProps) {
         { role: "assistant", content: data.reply },
       ];
       setMessages(updated);
-      setMood("speaking");
-      setTimeout(
-        () => setMood("idle"),
-        Math.min(3000, data.reply.length * 25),
-      );
+      // Mood transitions to speaking/idle are driven by the typewriter effect.
 
       if (data.ready) {
         setTransitioning(true);
@@ -129,31 +153,42 @@ export function OrchChat({ onReportReady }: OrchChatProps) {
           padding: "12px 0 24px 0",
         }}
       >
-        {messages.map((m, i) => (
-          <div
-            key={i}
-            style={{
-              padding: "10px 0",
-              color:
-                m.role === "assistant"
-                  ? "rgba(255,255,255,0.9)"
-                  : "rgba(255,255,255,0.6)",
-              whiteSpace: "pre-wrap",
-            }}
-          >
-            <span
+        {messages.map((m, i) => {
+          const isTyping =
+            i === typingIndex &&
+            m.role === "assistant" &&
+            typedChars < m.content.length;
+          const renderedText =
+            i === typingIndex && m.role === "assistant"
+              ? m.content.slice(0, typedChars)
+              : m.content;
+          return (
+            <div
+              key={i}
               style={{
-                color: "rgba(255,255,255,0.25)",
-                marginRight: 10,
-                fontSize: 12,
-                letterSpacing: "0.1em",
+                padding: "10px 0",
+                color:
+                  m.role === "assistant"
+                    ? "rgba(255,255,255,0.9)"
+                    : "rgba(255,255,255,0.6)",
+                whiteSpace: "pre-wrap",
               }}
             >
-              {m.role === "assistant" ? "orch" : "you"}
-            </span>
-            {m.content}
-          </div>
-        ))}
+              <span
+                style={{
+                  color: "rgba(255,255,255,0.25)",
+                  marginRight: 10,
+                  fontSize: 12,
+                  letterSpacing: "0.1em",
+                }}
+              >
+                {m.role === "assistant" ? "orch" : "you"}
+              </span>
+              {renderedText}
+              {isTyping && <span className="cursor" />}
+            </div>
+          );
+        })}
         {transitioning && (
           <div style={{ padding: "10px 0", color: "rgba(255,255,255,0.45)" }}>
             <span
