@@ -1,24 +1,25 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import Script from "next/script";
 
 export const metadata: Metadata = {
-  title: "fixmyworkflow.today — An honest AI consultant for every small business",
+  title: "Orch · figure out where to start with AI",
   description:
-    "Talk to Orch. Get a personalized AI Fit Report showing the three highest-leverage AI moves for your business. Free. Always will be.",
+    "A free 10-minute AI consultation for small business owners. Talk to Orch and walk away with three to five moves to start with.",
   metadataBase: new URL("https://fixmyworkflow.today"),
   openGraph: {
-    title: "fixmyworkflow.today",
+    title: "Orch · figure out where to start with AI",
     description:
-      "An honest AI consultant for every small business on earth. Built with Claude Opus 4.7.",
+      "A free 10-minute AI consultation for small business owners. Built with Claude Opus 4.7.",
     url: "https://fixmyworkflow.today",
-    siteName: "fixmyworkflow.today",
+    siteName: "Orch",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "fixmyworkflow.today",
+    title: "Orch · figure out where to start with AI",
     description:
-      "An honest AI consultant for every small business on earth.",
+      "A free 10-minute AI consultation for small business owners.",
   },
 };
 
@@ -29,8 +30,11 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className="min-h-screen bg-[#0a0a0a] text-white antialiased font-mono">
+      <body>
         {children}
+        {process.env.NODE_ENV === "development" && (
+          <Script src="http://localhost:2337/overlay.js" strategy="lazyOnload" />
+        )}
       </body>
     </html>
   );
