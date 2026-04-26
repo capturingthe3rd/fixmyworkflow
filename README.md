@@ -1,92 +1,130 @@
-# fixmyworkflow.today
+# Orch · figure out where to start with AI
 
-> An honest AI consultant for every small business on earth.
+> A free 10-minute AI consultation for small business owners.
 
-Built for **[Built with Opus 4.7: a Claude Code hackathon](https://cerebralvalley.ai/e/built-with-4-7-hackathon)** — fresh build, no pre-existing code reused.
+**Live:** https://orch-fixmyworkflow.vercel.app
+
+Built for the **[Built with Opus 4.7 hackathon](https://cerebralvalley.ai/e/built-with-4-7-hackathon)** by Cerebral Valley · April 2026.
 
 ## What it is
 
-Non-technical small business owners land on the site, talk to **Orch** — a warm AI consultant character — and walk away with a personalized **AI Fit Report**: the three highest-leverage AI moves for their specific business, ranked by impact, with honest cost estimates and a DIY path.
+Non-technical small business owners land on the page, talk to **Orch** (a sharp, warm AI consultant character), and walk away with a personalized AI Fit Report: 3-5 ranked moves with named tools, real cost estimates, and clear "what to do tomorrow morning" details.
 
-No upsell. No BS. Just the honest second opinion every SMB needs in a gold-rush market.
+No upsell. No retainer. No corporate jargon. Just an honest 10-minute consultation.
 
 ## How it works
 
-Behind Orch sits a team of six agents orchestrated via **[Claude Managed Agents](https://docs.claude.com/en/docs/managed-agents/overview)**:
+A two-phase architecture:
+
+**Phase 1 — Interview (single agent).** The user chats with Orch directly. Orch is a single Claude Opus 4.7 instance with a sharp consultancy persona. He runs a structured but adaptive interview: 8-15 turns covering business, bottleneck, scale, tools, and ideal customer. He acknowledges what the user said before each next probe, pushes back on vague answers with one warm reframe, and naturally winds down when he has enough to recommend.
+
+**Phase 2 — Report (multi-agent).** When Orch decides he has enough, five domain specialists run in parallel via [Claude Managed Agents](https://docs.claude.com/en/docs/managed-agents/overview):
 
 ```
-                   ┌─────────────────────┐
-                   │       Orch          │  ← the only character the user talks to
-                   │   (orchestrator)    │
-                   └──────────┬──────────┘
-                              │
-       ┌───────────┬──────────┼──────────┬────────────┬──────────┐
-       ▼           ▼          ▼          ▼            ▼          ▼
-   Research      Ops      Finance    Marketing       CX         Tech
-     Agent      Agent      Agent       Agent        Agent      Agent
-  (web search)
+                 ┌──────────────┐
+                 │     Orch     │  ← the only character the user talks to
+                 │ (orchestrator)│
+                 └──────┬───────┘
+                        │
+        ┌───────┬───────┼───────┬───────┐
+        ▼       ▼       ▼       ▼       ▼
+       Ops  Finance Marketing  CX     Tech
+     specialist specialist specialist specialist specialist
+       (parallel cloud-side Managed Agents)
+                        │
+                        ▼
+                   Synthesizer
+              (ranks top 3-5 moves)
 ```
 
-As the user answers Orch's questions, specialist agents analyze in parallel and build a **subway-style transit map** of the business. Each of the five business domains (Ops, Finance, Marketing, CX, Tech) is a subway line; priority insights glow accent orange at station stops.
+Each specialist returns 1-2 candidate moves from their domain. Orch then synthesizes the candidates into a final ranked plan, biasing toward category diversity and impact for this specific business.
 
-When Orch has enough context, the AI Fit Report is generated — three recommendations, each tagged, impact-estimated, and tool-matched to a curated database of 100-200 AI tools (no hallucinations).
+## Architecture choices
+
+The codebase ships with two report-generation backends behind a single `ReportGenerator` interface:
+
+- **`direct.ts`** (Path A) — five parallel `messages.create()` calls with specialist system prompts. Fast (~10s), simple, no infra.
+- **`managed-agents.ts`** (Path B) — five cloud-side Managed Agents invoked via `client.beta.sessions`. ~30s, prize-targeted.
+
+Production runs Path B (`USE_MANAGED_AGENTS=true`). The interface boundary makes them runtime-swappable. If Path B fails for any reason, the route auto-falls back to Path A on the same request.
 
 ## Stack
 
-- **Frontend:** Next.js 16 (App Router) · React 19 · Tailwind v4 · TypeScript
-- **AI:** Claude Opus 4.7 via [`@anthropic-ai/sdk`](https://www.npmjs.com/package/@anthropic-ai/sdk) Managed Agents (`client.beta.{agents,sessions,environments}`)
+- **Frontend:** Next.js 16 (App Router) · React 19 · Tailwind v4 · TypeScript strict
+- **AI:** Claude Opus 4.7 via `@anthropic-ai/sdk@^0.90.0` (`messages.create` + `client.beta.{agents,sessions,environments}`)
 - **Deployment:** Vercel
 - **License:** MIT
 
-## Local dev
+## Design
+
+- Black `#0a0a0a` background, white at 90% body / 35% secondary
+- Single accent `#ff5722` (deep orange) — the orb, active states, accents
+- Monospace throughout (`ui-monospace, "SF Mono", Menlo, Consolas`)
+- CSS-only animated orb with four moods: idle / listening / thinking / speaking
+- Five specialist orbs activate around the main orb during report generation as the multi-agent reveal beat
+
+## Local development
 
 ```bash
 npm install
-cp .env.local.example .env.local     # fill in ANTHROPIC_API_KEY
-npm run setup:agents                  # one-time: creates the Orch + specialist agents, writes .agents.json
-npm run dev                           # open http://localhost:3000
+cp .env.local.example .env.local
+# fill in ANTHROPIC_API_KEY
+
+# Path A only (no setup needed):
+npm run dev
+
+# Path B (Managed Agents):
+npm run setup:agents              # provisions 5 specialist agents in your Anthropic account
+USE_MANAGED_AGENTS=true npm run dev
 ```
 
 ## Project layout
 
 ```
 src/
-  app/
-    page.tsx                     ← landing + Orch UI
-    layout.tsx
-    globals.css
-    api/
-      orch/route.ts              ← streaming endpoint: user message → Orch session → SSE
-  ai/
-    orch-prompt.ts               ← Orch persona system prompt
-    specialists/
-      ops.ts                     ← Ops agent persona + tools
-      (finance|marketing|cx|tech|research).ts ← to be added Day 2
-  lib/
-    agents.ts                    ← loadAgentIds() / createSession() helpers
-    anthropic.ts                 ← SDK client init
+├── app/
+│   ├── api/
+│   │   ├── orch/route.ts         POST /api/orch — interview turn (single Opus call)
+│   │   └── report/route.ts       POST /api/report — dispatches to direct or managed-agents
+│   ├── globals.css               editorial dark theme
+│   ├── layout.tsx
+│   └── page.tsx                  cold-open intro → chat → report stage flow
+├── components/
+│   ├── OrchOrb.tsx               main orb, 4 moods
+│   ├── OrchChat.tsx              chat UI, typewriter on assistant replies
+│   ├── OrchReport.tsx            report cards + soft email capture
+│   └── SpecialistOrbs.tsx        5 orbs that fade in during report generation
+└── lib/
+    ├── anthropic.ts              SDK client
+    ├── agents.ts                 loads .agents.json (or env vars on Vercel)
+    ├── orch-persona.ts           interview + synthesizer system prompts
+    ├── specialists.ts            5 specialist system prompts
+    ├── tool-catalog.ts           17 tools across 5 categories
+    ├── types.ts                  Message, Move, Report, ReportGenerator
+    └── report-generators/
+        ├── direct.ts             Path A: parallel messages.create()
+        └── managed-agents.ts     Path B: parallel beta.sessions
 scripts/
-  setup-agents.ts                ← one-time: create environment + agents, save IDs
-hackathon/
-  fixmyworkflow-handoff-brief.md ← product spec (reference)
-  fixmyworkflow-orch-v3-subway.jsx ← subway visual mockup (source material)
+└── setup-agents.ts               one-time: provisions 5 specialist agents
+docs/
+├── superpowers/
+│   ├── specs/
+│   │   └── 2026-04-27-fixmyworkflow-mvp-design.md   ← design spec
+│   └── plans/
+│       └── 2026-04-27-fixmyworkflow-mvp.md           ← implementation plan
+└── demo/
+    └── voiceover-script.md       3-min demo voiceover script
 ```
 
-## Hackathon scope
+## Hackathon prize lanes
 
-**5-day build plan** (Wed Apr 22 → Sun Apr 26, submission 8 PM EST):
+- **Best Use of Claude Managed Agents** — five cloud-side specialist agents orchestrated in parallel during report generation, with the architecture made invisible to the user but real in the request path.
+- **Keep Thinking Prize** — Orch's interview behavior includes warm-but-sharp reframes when users give vague answers, pushing toward better data instead of nodding through.
 
-- **Day 1 (Wed):** Foundation — Next.js + Tailwind scaffold, Managed Agents skeleton, Orch persona, Ops specialist as proof of pattern, Vercel deploy.
-- **Day 2 (Thu):** Conversation engine — remaining 5 specialists, Research agent with web search, structured output extraction, end-to-end synthetic tests.
-- **Day 3 (Fri):** Transit map UI, Orch character moods, report generation UI.
-- **Day 4 (Sat):** Curated 100-200 AI tool database, polish report design (PDF export), demo video draft.
-- **Day 5 (Sun):** Real SMB owner filming, 3-min video edit, submit by 8 PM EST.
+## License
 
-## Bonus prize targets
-
-- **Best Use of Claude Managed Agents** ($5K) — the 6-agent orchestration is the showcase.
-- **Keep Thinking Prize** ($5K) — opinionated AI consultant that tells SMBs what NOT to waste time on.
+MIT. Use it, fork it, learn from it.
 
 ---
 
-Built by [Capt.](https://id2r.app) — Manila, PH. Parent brand: [id2r](https://id2r.app).
+Built by [Capt.](https://id2r.app) and [Paolo Garciano](https://id2r.app) — Manila, PH. Parent brand: [id2r](https://id2r.app).

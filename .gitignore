@@ -54,7 +54,29 @@ next-env.d.ts
 
 # Managed Agents — persisted IDs (created by scripts/setup-agents.ts, gitignored for safety)
 .agents.json
-# vibe-design (dev-only)
-.vibe/tasks/
-.vibe/screenshots/
-.vibe/tasks/.current-prompt.txt
+
+# Local browser automation cache
+/.playwright-cli/
+/.vibe/
+
+# Stray screenshots at repo root
+/closing-card.png
+/intro-cold-open.png
+/prod-cold-open.png
+
+# Demo build artifacts (large media, intermediate clips, audio sources)
+docs/demo/output/raw-take.webm
+docs/demo/output/take.mp4
+docs/demo/output/silent-timeline*.mp4
+docs/demo/output/seg-*.mp4
+docs/demo/output/closing-card.mp4
+docs/demo/output/closing-card-12s.mp4
+docs/demo/output/final*.mp4
+docs/demo/output/permtest.mp4
+docs/demo/output/v2-frame-*.png
+docs/demo/output/frame-intro.png
+docs/demo/output/frame-mid.png
+docs/demo/output/frame-report.png
+docs/demo/output/concat-list*.txt
+docs/demo/voiceover/
+docs/demo/music/
